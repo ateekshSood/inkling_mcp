@@ -42,6 +42,10 @@ Run the seed command **once per fresh volume**. It creates the demo-shop project
 - Run `docker compose restart backend` and fetch the same ID again. An unrelated credential should receive 404 by ID and empty search results.
 - Stop with `docker compose down`. The named volume retains the database. PostgreSQL has no published host port. The Compose credentials are for local development only.
 
+### Rotate demo credentials
+
+If demo tokens are exposed or lost, run `bash scripts/rotate-demo.sh` from the repository root with the seeded Compose stack running. Each invocation revokes the three current demo credentials and writes replacements to a new, owner-only, Git-ignored `backend/.env.demo.*` file. Use the printed file path to update your clients privately. The script then creates one synthetic handoff, verifies exact excerpt retrieval and checks outsider denial via REST. If the API check fails after rotation, the new credentials are already active.
+
 ### Tests
 
 Run the PostgreSQL integration suite with a separate disposable database. This Compose project uses a temporary filesystem and publishes no ports.
