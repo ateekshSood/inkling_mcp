@@ -193,3 +193,18 @@ def test_rotate_demo(demo, monkeypatch):
 
         monkeypatch.setattr(rotate_demo, "request", request)
         rotate_demo.check(keys)
+
+
+def test_rotation_is_atomic(demo):
+    from app.rotate_demo import rotate
+
+    engine, _ = demo
+    with engine.begin() as db:
+        db.execute(tokens.delete().where(tokens.c.user_id == "outsider"))
+    with pytest.raises(RuntimeError, match="rolled back"):
+        rotate(engine)
+    with engine.connect() as db:
+        assert (
+            len(db.execute(sa.select(tokens).where(tokens.c.revoked.is_(False))).all())
+            == 2
+        )
