@@ -8,7 +8,7 @@ Inkling lets developers share selected coding context, exchange messages and res
 
 **Status** — The first backend slice implements direct handoffs through REST and MCP, hashed bearer tokens, project membership checks and retrieval of exact approved excerpts. Docker Compose defines the backend and PostgreSQL 16. The dashboard, automated summarization, remote deployment and real client connections remain future work. See [PROMPTS.md](PROMPTS.md) for the original discussion.
 
-**Next milestone** — Run the Docker integration suite and repeat the restart test against the Compose stack from Claude Code and Antigravity. Use synthetic data until the privacy controls are in place.
+**Next milestone** — Share a synthetic handoff from Claude Code, restart the Compose backend and retrieve it in Antigravity. Use synthetic data until the privacy controls are in place.
 
 ### Agreed direction
 
@@ -41,6 +41,10 @@ Run the seed command **once per fresh volume**. It creates the demo-shop project
 - For Streamable HTTP, connect to `http://127.0.0.1:8000/mcp` with `Authorization: Bearer <token>`. Both clients need access to the same server. The default binding is local to this computer.
 - Run `docker compose restart backend` and fetch the same ID again. An unrelated credential should receive 404 by ID and empty search results.
 - Stop with `docker compose down`. The named volume retains the database. PostgreSQL has no published host port. The Compose credentials are for local development only.
+
+### Rotate demo credentials
+
+If demo tokens are exposed or lost, run `bash scripts/rotate-demo.sh` from the repository root with the seeded Compose stack running. Each invocation revokes the three current demo credentials and writes replacements to a new, owner-only, Git-ignored `backend/.env.demo.*` file. Use the printed file path to update your clients privately. The script then creates one synthetic handoff, verifies exact excerpt retrieval and checks outsider denial via REST. If the API check fails after rotation, the new credentials are already active.
 
 ### Tests
 
@@ -171,7 +175,7 @@ Treat a short overview as a starting point. Reducing 80,000 tokens to 3,000 says
 
 ### Acceptance checks
 
-Checked items passed in process using temporary SQLite files. PostgreSQL migration SQL also ran in PostgreSQL 16 single-user mode. The Docker and client checks are outstanding.
+All six integration tests passed in Docker against PostgreSQL 16.16 on 2026-12-12. The tests exercise both interfaces in process and recreate the application against the same database. A live container restart and real client connections remain unverified.
 
 - [x] Save a synthetic handoff using the sender's credential and read it with the recipient's credential.
 - [ ] Restart the backend and retrieve the same ID and content from PostgreSQL.
@@ -276,5 +280,16 @@ Self-hosting means the team operates its own instance, on rented or owned hardwa
 Consider Redis, workers, live event streams or object storage only when a feature needs them.
 
 ## Development workflow
+
+### Branches and releases
+
+- `main` is the production branch. Keep it ready to deploy.
+- `dev` is the integration branch for ongoing development.
+
+For a new feature, start from the latest `dev` and open a pull request back into `dev`. For a release, run the PostgreSQL integration suite and review a pull request from `dev` into `main`. Merge production hotfixes back into `dev` so both branches include the fix.
+
+Branch names alone do not enable automatic deployment or enforce reviews.
+
+### Working with coding agents
 
 Use Codex for architecture, permissions, MCP integration, difficult debugging and final review. Give lower-cost models bounded frontend and routine tasks with a file list, FastAPI's OpenAPI contract and acceptance checks. Review changes and run tests before integrating. Once handoffs work, use Inkling to share development context between agents.

@@ -170,3 +170,41 @@ def test_latest_and_cross_context_excerpt(demo):
             api.get(PATH, params=FILTERS | {"limit": 51}, headers=reader).status_code
             == 422
         )
+
+
+def test_rotate_demo(demo, monkeypatch):
+    from app import rotate_demo
+
+    engine, previous = demo
+    keys = rotate_demo.rotate(engine)
+    with client() as api:
+        for old in previous.values():
+            assert api.get(PATH, headers=old, params=FILTERS).status_code == 401
+
+        def request(key, path, expected, data=None):
+            response = api.request(
+                "POST" if data else "GET",
+                PATH + path,
+                headers={"Authorization": f"Bearer {key}"},
+                json=data,
+            )
+            assert response.status_code == expected
+            return response.json()
+
+        monkeypatch.setattr(rotate_demo, "request", request)
+        rotate_demo.check(keys)
+
+
+def test_rotation_is_atomic(demo):
+    from app.rotate_demo import rotate
+
+    engine, _ = demo
+    with engine.begin() as db:
+        db.execute(tokens.delete().where(tokens.c.user_id == "outsider"))
+    with pytest.raises(RuntimeError, match="rolled back"):
+        rotate(engine)
+    with engine.connect() as db:
+        assert (
+            len(db.execute(sa.select(tokens).where(tokens.c.revoked.is_(False))).all())
+            == 2
+        )
