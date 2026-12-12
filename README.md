@@ -277,4 +277,15 @@ Consider Redis, workers, live event streams or object storage only when a featur
 
 ## Development workflow
 
+### Branches and releases
+
+- `main` is the production branch. Keep it ready to deploy.
+- `dev` is the integration branch for ongoing development.
+
+For a new feature, start from the latest `dev` and open a pull request back into `dev`. For a release, run the PostgreSQL integration suite and review a pull request from `dev` into `main`. Merge production hotfixes back into `dev` so both branches include the fix.
+
+Branch names alone do not enable automatic deployment or enforce reviews.
+
+### Working with coding agents
+
 Use Codex for architecture, permissions, MCP integration, difficult debugging and final review. Give lower-cost models bounded frontend and routine tasks with a file list, FastAPI's OpenAPI contract and acceptance checks. Review changes and run tests before integrating. Once handoffs work, use Inkling to share development context between agents.
