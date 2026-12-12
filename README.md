@@ -8,7 +8,7 @@ Inkling lets developers share selected coding context, exchange messages and res
 
 **Status** — The first backend slice implements direct handoffs through REST and MCP, hashed bearer tokens, project membership checks and retrieval of exact approved excerpts. Docker Compose defines the backend and PostgreSQL 16. The dashboard, automated summarization, remote deployment and real client connections remain future work. See [PROMPTS.md](PROMPTS.md) for the original discussion.
 
-**Next milestone** — Run the Docker integration suite and repeat the restart test against the Compose stack from Claude Code and Antigravity. Use synthetic data until the privacy controls are in place.
+**Next milestone** — Share a synthetic handoff from Claude Code, restart the Compose backend and retrieve it in Antigravity. Use synthetic data until the privacy controls are in place.
 
 ### Agreed direction
 
@@ -175,7 +175,7 @@ Treat a short overview as a starting point. Reducing 80,000 tokens to 3,000 says
 
 ### Acceptance checks
 
-Checked items passed in process using temporary SQLite files. PostgreSQL migration SQL also ran in PostgreSQL 16 single-user mode. The Docker and client checks are outstanding.
+All six integration tests passed in Docker against PostgreSQL 16.16 on 2026-12-12. The tests exercise both interfaces in process and recreate the application against the same database. A live container restart and real client connections remain unverified.
 
 - [x] Save a synthetic handoff using the sender's credential and read it with the recipient's credential.
 - [ ] Restart the backend and retrieve the same ID and content from PostgreSQL.
