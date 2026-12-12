@@ -170,3 +170,26 @@ def test_latest_and_cross_context_excerpt(demo):
             api.get(PATH, params=FILTERS | {"limit": 51}, headers=reader).status_code
             == 422
         )
+
+
+def test_rotate_demo(demo, monkeypatch):
+    from app import rotate_demo
+
+    engine, previous = demo
+    keys = rotate_demo.rotate(engine)
+    with client() as api:
+        for old in previous.values():
+            assert api.get(PATH, headers=old, params=FILTERS).status_code == 401
+
+        def request(key, path, expected, data=None):
+            response = api.request(
+                "POST" if data else "GET",
+                PATH + path,
+                headers={"Authorization": f"Bearer {key}"},
+                json=data,
+            )
+            assert response.status_code == expected
+            return response.json()
+
+        monkeypatch.setattr(rotate_demo, "request", request)
+        rotate_demo.check(keys)
