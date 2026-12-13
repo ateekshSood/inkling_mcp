@@ -42,3 +42,25 @@ default setup again to return both clients to your account.
 
 Before connecting another machine, provision individual credentials and HTTPS.
 Loopback addresses only reach services local to the client.
+
+## Try a private checkpoint
+
+In Claude Code, try this with synthetic text.
+
+> In demo-shop use create_checkpoint with topic "First run" and this exact text "Login unit tests pass. Integration tests are pending." Return the checkpoint ID.
+
+In Antigravity CLI, try the following.
+
+> List my recent demo-shop checkpoints. Show me the topics and ask which one to resume. Use resume_checkpoint for my selection and report exactly what was tested.
+
+Use `delete_checkpoint` with the ID to remove it. These tools save only the
+approved text. Access requires the same user and current project membership.
+
+## Try messaging with two identities
+
+Use the teammate setup above. From Claude Code ask Inkling to send a synthetic
+question to teammate in demo-shop using `send_message`. In Antigravity, use
+`get_inbox` with that project ID. Give `reply_to_message` the incoming
+message's `id` as `message_id` and your approved reply. Check Claude Code's
+inbox for the answer. The inbox shows the latest 10 by default and accepts a
+limit up to 50. There are no automatic notifications or read receipts yet.

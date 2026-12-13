@@ -89,6 +89,9 @@ def test_restart_and_exact_source(demo):
             "list_checkpoints",
             "resume_checkpoint",
             "delete_checkpoint",
+            "send_message",
+            "get_inbox",
+            "reply_to_message",
         }
         saved = tool(api, keys["ateeksh"], "share_context", DATA)
         assert saved["client"] == "claude-code" and saved["author_id"] == "ateeksh"
@@ -278,3 +281,39 @@ def test_private_checkpoint_across_clients(demo):
         with engine.begin() as db:
             db.execute(members.delete().where(members.c.user_id == "ateeksh"))
         tool(api, other, "resume_checkpoint", ref, fail=True)
+
+
+def test_direct_messages_and_replies(demo):
+    engine, keys = demo
+    project = {"project_id": "demo-shop"}
+    data = project | {"recipient_id": "teammate", "text": "Did the tests run?"}
+    sender, recipient, other = keys["ateeksh"], keys["teammate"], keys["outsider"]
+    with client() as api:
+        tool(api, other, "send_message", data, fail=True)
+        tool(api, sender, "send_message", data | {"recipient_id": "ateeksh"}, fail=True)
+        ref = tool(api, sender, "send_message", data)
+        reply = ref | {"text": SOURCE}
+        with engine.begin() as db:
+            db.execute(
+                members.insert().values(user_id="outsider", project_id="demo-shop")
+            )
+        for who in (sender, other):
+            assert tool(api, who, "get_inbox", project) == {"items": []}
+            tool(api, who, "reply_to_message", reply, fail=True)
+        msg = tool(api, recipient, "get_inbox", project)["items"][0]
+        assert msg["id"] == ref["message_id"] and msg["text"] == data["text"]
+        tool(api, recipient, "reply_to_message", reply)
+        answer = tool(api, sender, "get_inbox", project)["items"][0]
+        assert answer["text"] == SOURCE and answer["reply_to"] == msg["id"]
+        assert answer["sender_id"] == "teammate"
+        with engine.begin() as db:
+            db.execute(members.delete().where(members.c.user_id == "teammate"))
+        assert tool(api, recipient, "get_inbox", project) == {"items": []}
+        tool(api, recipient, "reply_to_message", reply, fail=True)
+        tool(
+            api,
+            sender,
+            "reply_to_message",
+            {"message_id": answer["id"], "text": "test"},
+            fail=True,
+        )
