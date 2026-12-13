@@ -79,7 +79,17 @@ def test_restart_and_exact_source(demo):
         assert info["serverInfo"]["name"] == "Inkling"
         assert {
             t["name"] for t in rpc(api, keys["ateeksh"], "tools/list", {})["tools"]
-        } == {"share_context", "get_context", "whoami", "list_projects", "list_members"}
+        } == {
+            "share_context",
+            "get_context",
+            "whoami",
+            "list_projects",
+            "list_members",
+            "create_checkpoint",
+            "list_checkpoints",
+            "resume_checkpoint",
+            "delete_checkpoint",
+        }
         saved = tool(api, keys["ateeksh"], "share_context", DATA)
         assert saved["client"] == "claude-code" and saved["author_id"] == "ateeksh"
         assert "text" not in saved["excerpts"][0]
@@ -236,3 +246,35 @@ def test_identity_and_project_visibility(demo):
                 path = f"/api/v1/projects/{project}/members"
                 assert api.get(path, headers=auth).status_code == 404
                 tool(api, auth, "list_members", {"project_id": project}, fail=True)
+
+
+def test_private_checkpoint_across_clients(demo):
+    from app.database import digest
+
+    engine, keys = demo
+    other = {"Authorization": "Bearer second"}
+    with engine.begin() as db:
+        db.execute(
+            tokens.insert().values(
+                digest=digest("second"), user_id="ateeksh", client="second"
+            )
+        )
+    project = {"project_id": "demo-shop"}
+    data = project | {"topic": "auth", "text": SOURCE}
+    with client() as api:
+        ref = tool(api, keys["ateeksh"], "create_checkpoint", data)
+        tool(api, keys["outsider"], "create_checkpoint", data, fail=True)
+        for user in ("teammate", "outsider"):
+            assert tool(api, keys[user], "list_checkpoints", project) == {"items": []}
+            for action in ("resume_checkpoint", "delete_checkpoint"):
+                tool(api, keys[user], action, ref, fail=True)
+    with client() as api:
+        info = tool(api, other, "list_checkpoints", project)["items"][0]
+        assert info["checkpoint_id"] == ref["checkpoint_id"] and "text" not in info
+        assert tool(api, other, "resume_checkpoint", ref)["text"] == SOURCE
+        tool(api, other, "delete_checkpoint", ref)
+        tool(api, keys["ateeksh"], "resume_checkpoint", ref, fail=True)
+        ref = tool(api, other, "create_checkpoint", data)
+        with engine.begin() as db:
+            db.execute(members.delete().where(members.c.user_id == "ateeksh"))
+        tool(api, other, "resume_checkpoint", ref, fail=True)
