@@ -79,7 +79,20 @@ def test_restart_and_exact_source(demo):
         assert info["serverInfo"]["name"] == "Inkling"
         assert {
             t["name"] for t in rpc(api, keys["ateeksh"], "tools/list", {})["tools"]
-        } == {"share_context", "get_context"}
+        } == {
+            "share_context",
+            "get_context",
+            "whoami",
+            "list_projects",
+            "list_members",
+            "create_checkpoint",
+            "list_checkpoints",
+            "resume_checkpoint",
+            "delete_checkpoint",
+            "send_message",
+            "get_inbox",
+            "reply_to_message",
+        }
         saved = tool(api, keys["ateeksh"], "share_context", DATA)
         assert saved["client"] == "claude-code" and saved["author_id"] == "ateeksh"
         assert "text" not in saved["excerpts"][0]
@@ -207,4 +220,100 @@ def test_rotation_is_atomic(demo):
         assert (
             len(db.execute(sa.select(tokens).where(tokens.c.revoked.is_(False))).all())
             == 2
+        )
+
+
+def test_identity_and_project_visibility(demo):
+    engine, keys = demo
+    with client() as api:
+        auth = keys["ateeksh"]
+        for name, path, args, expected in [
+            ("whoami", "/auth/me", {}, {"user_id": "ateeksh", "client": "claude-code"}),
+            ("list_projects", "/projects", {}, {"projects": ["demo-shop"]}),
+            (
+                "list_members",
+                "/projects/demo-shop/members",
+                {"project_id": "demo-shop"},
+                {"members": ["ateeksh", "teammate"]},
+            ),
+        ]:
+            assert tool(api, auth, name, args) == expected
+            assert api.get("/api/v1" + path, headers=auth).json() == expected
+            assert api.get("/api/v1" + path).status_code == 401
+        with engine.begin() as db:
+            db.execute(members.delete().where(members.c.user_id == "ateeksh"))
+        for user in ("ateeksh", "outsider"):
+            auth = keys[user]
+            assert tool(api, auth, "list_projects", {}) == {"projects": []}
+            for project in ("demo-shop", "missing"):
+                path = f"/api/v1/projects/{project}/members"
+                assert api.get(path, headers=auth).status_code == 404
+                tool(api, auth, "list_members", {"project_id": project}, fail=True)
+
+
+def test_private_checkpoint_across_clients(demo):
+    from app.database import digest
+
+    engine, keys = demo
+    other = {"Authorization": "Bearer second"}
+    with engine.begin() as db:
+        db.execute(
+            tokens.insert().values(
+                digest=digest("second"), user_id="ateeksh", client="second"
+            )
+        )
+    project = {"project_id": "demo-shop"}
+    data = project | {"topic": "auth", "text": SOURCE}
+    with client() as api:
+        ref = tool(api, keys["ateeksh"], "create_checkpoint", data)
+        tool(api, keys["outsider"], "create_checkpoint", data, fail=True)
+        for user in ("teammate", "outsider"):
+            assert tool(api, keys[user], "list_checkpoints", project) == {"items": []}
+            for action in ("resume_checkpoint", "delete_checkpoint"):
+                tool(api, keys[user], action, ref, fail=True)
+    with client() as api:
+        info = tool(api, other, "list_checkpoints", project)["items"][0]
+        assert info["checkpoint_id"] == ref["checkpoint_id"] and "text" not in info
+        assert tool(api, other, "resume_checkpoint", ref)["text"] == SOURCE
+        tool(api, other, "delete_checkpoint", ref)
+        tool(api, keys["ateeksh"], "resume_checkpoint", ref, fail=True)
+        ref = tool(api, other, "create_checkpoint", data)
+        with engine.begin() as db:
+            db.execute(members.delete().where(members.c.user_id == "ateeksh"))
+        tool(api, other, "resume_checkpoint", ref, fail=True)
+
+
+def test_direct_messages_and_replies(demo):
+    engine, keys = demo
+    project = {"project_id": "demo-shop"}
+    data = project | {"recipient_id": "teammate", "text": "Did the tests run?"}
+    sender, recipient, other = keys["ateeksh"], keys["teammate"], keys["outsider"]
+    with client() as api:
+        tool(api, other, "send_message", data, fail=True)
+        tool(api, sender, "send_message", data | {"recipient_id": "ateeksh"}, fail=True)
+        ref = tool(api, sender, "send_message", data)
+        reply = ref | {"text": SOURCE}
+        with engine.begin() as db:
+            db.execute(
+                members.insert().values(user_id="outsider", project_id="demo-shop")
+            )
+        for who in (sender, other):
+            assert tool(api, who, "get_inbox", project) == {"items": []}
+            tool(api, who, "reply_to_message", reply, fail=True)
+        msg = tool(api, recipient, "get_inbox", project)["items"][0]
+        assert msg["id"] == ref["message_id"] and msg["text"] == data["text"]
+        tool(api, recipient, "reply_to_message", reply)
+        answer = tool(api, sender, "get_inbox", project)["items"][0]
+        assert answer["text"] == SOURCE and answer["reply_to"] == msg["id"]
+        assert answer["sender_id"] == "teammate"
+        with engine.begin() as db:
+            db.execute(members.delete().where(members.c.user_id == "teammate"))
+        assert tool(api, recipient, "get_inbox", project) == {"items": []}
+        tool(api, recipient, "reply_to_message", reply, fail=True)
+        tool(
+            api,
+            sender,
+            "reply_to_message",
+            {"message_id": answer["id"], "text": "test"},
+            fail=True,
         )

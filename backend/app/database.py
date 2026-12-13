@@ -72,3 +72,31 @@ def authenticate(engine, token):
                 tokens.c.digest == digest(token), tokens.c.revoked.is_(False)
             )
         ).one_or_none()
+
+
+checkpoints = sa.Table(
+    "checkpoints",
+    schema,
+    sa.Column("id", sa.String(36), primary_key=True),
+    sa.Column("project_id", sa.ForeignKey("projects.id"), nullable=False),
+    sa.Column("owner_id", sa.ForeignKey("users.id"), nullable=False),
+    sa.Column("client", sa.String(80), nullable=False),
+    sa.Column("topic", sa.String(200), nullable=False),
+    sa.Column("text", sa.Text, nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Index("ix_checkpoint_owner_project", "owner_id", "project_id", "created_at"),
+)
+
+
+messages = sa.Table(
+    "messages",
+    schema,
+    sa.Column("id", sa.String(36), primary_key=True),
+    sa.Column("project_id", sa.ForeignKey("projects.id"), nullable=False),
+    sa.Column("sender_id", sa.ForeignKey("users.id"), nullable=False),
+    sa.Column("recipient_id", sa.ForeignKey("users.id"), nullable=False),
+    sa.Column("reply_to", sa.ForeignKey("messages.id")),
+    sa.Column("text", sa.Text, nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Index("ix_messages_inbox", "recipient_id", "project_id", "created_at"),
+)
