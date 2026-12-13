@@ -4,11 +4,28 @@
 
 Inkling lets developers share selected coding context, exchange messages and resume work across AI tools. The first users are Ateeksh, who uses Claude Code and Antigravity, and a teammate who uses Antigravity. Today they copy conversations into Discord. The first goal is to replace that manual handoff.
 
-## Continuation point · 2026-12-12
+## Continuation point · 2026-12-13
+
+**Current milestone** — The Claude Code to Antigravity CLI handoff passed across a live backend restart. The exact correction survived and the outsider was denied. Persistent local configs now use separate credentials for `ateeksh` on both WSL clients. Direct MCP checks verified identity, membership and a private checkpoint round trip using those credentials. Nine tests passed on SQLite and PostgreSQL 16. The latest migrations added private checkpoints and direct messages with on-demand inboxes and replies through MCP.
+
+**Next session** — Ask how the [hands-on client walkthrough](docs/local-clients.md) went. Keep Ateeksh involved in design decisions. Check existing connections before setup and never print the configuration files. Hosting and a domain are undecided. Keep the local demo private until separate remote credentials, HTTPS and deployment safeguards are ready.
+
+### Earlier handoff plan (completed)
 
 **Status** — The first backend slice implements direct handoffs through REST and MCP, hashed bearer tokens, project membership checks and retrieval of exact approved excerpts. Docker Compose defines the backend and PostgreSQL 16. The dashboard, automated summarization, remote deployment and real client connections remain future work. See [PROMPTS.md](PROMPTS.md) for the original discussion.
 
-**Next milestone** — Share a synthetic handoff from Claude Code, restart the Compose backend and retrieve it in Antigravity. Use synthetic data until the privacy controls are in place.
+**Last verified** — Ateeksh got Docker Desktop working with Ubuntu on WSL 2 and storage on E:. The backend and database ran successfully and the development volume was seeded. All six tests passed in the isolated PostgreSQL 16 Compose suite. The only warning concerned a deprecated OpenTelemetry import. The suite recreated the app in process. A live container restart and real MCP client handoff are still unverified.
+
+**When Ateeksh says “lets continue”** — Briefly recap the Discord copy-paste problem, the Inkling name and the goal of resuming work across clients. Then start the first live handoff below.
+
+1. Check `git status -sb`, `docker compose ps` and the [health endpoint](http://127.0.0.1:8000/health). Docker worked in Ateeksh's Ubuntu terminal even when the Codex sandbox could not access its socket. Keep the existing volume and skip seeding if the demo users are already present.
+2. Verify the current [Claude Code](https://code.claude.com/docs/en/mcp) and [Antigravity](https://antigravity.google/docs/mcp/) setup instructions. Start with both clients on the same computer. Use Streamable HTTP at `http://127.0.0.1:8000/mcp` with separate bearer credentials. A teammate on another machine cannot reach this loopback address.
+3. In Claude Code as `ateeksh`, call `share_context` with the synthetic [first handoff](#first-handoff-contract) for `teammate` in `demo-shop`. Save the returned context ID and excerpt ID.
+4. Run `docker compose restart backend` and wait for health to recover. In Antigravity as `teammate`, use `get_context` to retrieve the same ID and the exact correction. Confirm `outsider` cannot read the handoff or excerpt and receives empty search results.
+
+**Credentials and scope** — The original demo tokens were shared in chat. Ateeksh chose to keep them for disposable local tests. Keep secrets out of chat and Git, and rotate before any remote use. Baseten is a candidate for later optional summarization. No model calls are needed for this milestone. Preserve approved text and critical constraints when evaluating compression.
+
+**Git workflow** — Work on `dev`, keep `main` for production and commit each distinct change separately. The six prior commits through `4859643` were present on both `dev` and `origin/dev` at handoff. Check the current branch and working tree before making changes.
 
 ### Agreed direction
 
@@ -175,14 +192,14 @@ Treat a short overview as a starting point. Reducing 80,000 tokens to 3,000 says
 
 ### Acceptance checks
 
-All six integration tests passed in Docker against PostgreSQL 16.16 on 2026-12-12. The tests exercise both interfaces in process and recreate the application against the same database. A live container restart and real client connections remain unverified.
+All six integration tests passed in Docker against PostgreSQL 16.16 on 2026-12-12. The tests exercise both interfaces in process and recreate the application against the same database. The live restart and client checks subsequently passed.
 
 - [x] Save a synthetic handoff using the sender's credential and read it with the recipient's credential.
-- [ ] Restart the backend and retrieve the same ID and content from PostgreSQL.
+- [x] Restart the backend and retrieve the same ID and content from PostgreSQL.
 - [x] Omit a detail from the overview and verify the recipient can still fetch the exact approved excerpt after restart. Deny the same request from the unrelated account.
 - [x] Verify an unrelated account cannot retrieve the record by ID or discover it through filters.
 - [x] Verify MCP and REST enforce the same permissions, including rejection of forged authors and unauthorized recipients.
-- [ ] Repeat the handoff from [Claude Code](https://code.claude.com/docs/en/mcp) to [Antigravity](https://antigravity.google/docs/mcp/) using the actual clients.
+- [x] Repeat the handoff from [Claude Code](https://code.claude.com/docs/en/mcp) to [Antigravity](https://antigravity.google/docs/mcp/) using the actual clients.
 
 ### Before enabling automatic summarization
 
