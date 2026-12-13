@@ -15,6 +15,30 @@
 
 A managed cloud offering remains an option. The hosting provider, model provider, AI spending limits and timing of semantic search are open. The roadmap and detailed interfaces below are proposals.
 
+## Account and workspace onboarding
+
+These are agreed product decisions for the next phase. The local demo still
+uses seeded identities and per-client bearer tokens.
+
+- **Dashboard sign-in** will offer Google and GitHub. People sign in to their Inkling account to manage workspaces, projects and connected clients.
+- **Agent connections** will default to browser authorization for interactive MCP clients. A user adds the Inkling URL, signs in if needed, reviews which client is asking for access and approves the connection. The client receives an Inkling access token. Google and GitHub credentials stay out of agent configuration.
+- **Workspaces** will include a personal space and any number of team spaces. Each team space has its own members, projects and permissions. A private checkpoint remains visible only to its owner.
+
+### Implementation recommendations
+
+Follow the [MCP authorization specification](https://modelcontextprotocol.io/specification/latest/basic/authorization)
+for discovery and OAuth with PKCE. Prefer short-lived access tokens and show
+each connected client separately so a user can revoke one. Check current
+workspace membership and record visibility on every request.
+
+Consider keeping manually issued tokens for automation. They work without
+a browser, but users must store and rotate them. Decide their scopes and
+expiry before offering them outside the demo.
+
+The first design task is to walk through a new user's first sign-in, personal
+workspace creation, team invitation and first agent connection. Decide how a
+user can safely link a second sign-in provider to the same Inkling account.
+
 ## What using Inkling looks like
 
 1. **Share a handoff.** Ateeksh asks Claude Code to share the authentication work with a teammate. The agent sends a summary, relevant Git references, decisions, failed attempts, tests and next steps.

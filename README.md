@@ -38,4 +38,4 @@ See the [test and credential guide](docs/development.md) and
 ## Continuation point
 
 The live handoff and private checkpoint walkthrough both passed.
-Next up is account and workspace onboarding.
+Next up is [account and workspace onboarding](docs/design.md#account-and-workspace-onboarding).
