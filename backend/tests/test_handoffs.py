@@ -79,7 +79,7 @@ def test_restart_and_exact_source(demo):
         assert info["serverInfo"]["name"] == "Inkling"
         assert {
             t["name"] for t in rpc(api, keys["ateeksh"], "tools/list", {})["tools"]
-        } == {"share_context", "get_context"}
+        } == {"share_context", "get_context", "whoami", "list_projects", "list_members"}
         saved = tool(api, keys["ateeksh"], "share_context", DATA)
         assert saved["client"] == "claude-code" and saved["author_id"] == "ateeksh"
         assert "text" not in saved["excerpts"][0]
@@ -208,3 +208,31 @@ def test_rotation_is_atomic(demo):
             len(db.execute(sa.select(tokens).where(tokens.c.revoked.is_(False))).all())
             == 2
         )
+
+
+def test_identity_and_project_visibility(demo):
+    engine, keys = demo
+    with client() as api:
+        auth = keys["ateeksh"]
+        for name, path, args, expected in [
+            ("whoami", "/auth/me", {}, {"user_id": "ateeksh", "client": "claude-code"}),
+            ("list_projects", "/projects", {}, {"projects": ["demo-shop"]}),
+            (
+                "list_members",
+                "/projects/demo-shop/members",
+                {"project_id": "demo-shop"},
+                {"members": ["ateeksh", "teammate"]},
+            ),
+        ]:
+            assert tool(api, auth, name, args) == expected
+            assert api.get("/api/v1" + path, headers=auth).json() == expected
+            assert api.get("/api/v1" + path).status_code == 401
+        with engine.begin() as db:
+            db.execute(members.delete().where(members.c.user_id == "ateeksh"))
+        for user in ("ateeksh", "outsider"):
+            auth = keys[user]
+            assert tool(api, auth, "list_projects", {}) == {"projects": []}
+            for project in ("demo-shop", "missing"):
+                path = f"/api/v1/projects/{project}/members"
+                assert api.get(path, headers=auth).status_code == 404
+                tool(api, auth, "list_members", {"project_id": project}, fail=True)

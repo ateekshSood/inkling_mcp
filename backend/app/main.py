@@ -11,7 +11,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import JsonValue, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import contexts
+from . import contexts, identity
 from .contexts import Handoff, Identifier, Limit, Lookup, Topic, Unavailable
 from .database import authenticate, database_url
 
@@ -19,6 +19,33 @@ from .database import authenticate, database_url
 def create_app():
     engine = sa.create_engine(database_url(), pool_pre_ping=True, hide_parameters=True)
     server = MCPServer("Inkling")
+
+    @server.tool(structured_output=True)
+    async def whoami(ctx: Context) -> dict[str, str]:
+        """Show the user and client linked to this credential."""
+        return identity.identity(ctx.request_context.request.state.actor)
+
+    @server.tool(structured_output=True)
+    async def list_projects(ctx: Context) -> dict[str, list[str]]:
+        """List project IDs you belong to."""
+        return await run_in_threadpool(
+            identity.list_projects, engine, ctx.request_context.request.state.actor
+        )
+
+    @server.tool(structured_output=True)
+    async def list_members(
+        ctx: Context, project_id: Identifier
+    ) -> dict[str, list[str]]:
+        """List user IDs in one of your projects."""
+        try:
+            return await run_in_threadpool(
+                identity.list_members,
+                engine,
+                ctx.request_context.request.state.actor,
+                project_id,
+            )
+        except Unavailable as error:
+            raise ToolError(str(error)) from error
 
     @server.tool(structured_output=True)
     async def share_context(
@@ -119,6 +146,18 @@ def create_app():
 
     # Advertise the same bearer scheme in OpenAPI that middleware enforces for both transports.
     routes = APIRouter(prefix="/api/v1", dependencies=[Depends(HTTPBearer())])
+
+    @routes.get("/auth/me")
+    def me(request: Request):
+        return identity.identity(request.state.actor)
+
+    @routes.get("/projects")
+    def projects(request: Request):
+        return identity.list_projects(engine, request.state.actor)
+
+    @routes.get("/projects/{project_id}/members")
+    def project_members(request: Request, project_id: Identifier):
+        return identity.list_members(engine, request.state.actor, project_id)
 
     @routes.post("/contexts", status_code=201)
     def create(request: Request, data: Handoff):
