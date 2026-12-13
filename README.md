@@ -37,5 +37,6 @@ See the [test and credential guide](docs/development.md) and
 
 ## Continuation point
 
-The live handoff and private checkpoint walkthrough both passed.
-Next up is [account and workspace onboarding](docs/design.md#account-and-workspace-onboarding).
+On “lets continue”, retrieve the private `demo-shop` checkpoint titled
+`Inkling wrap-up 2026-12-13` via `list_checkpoints` and `resume_checkpoint`.
+Use the [local copy](docs/continuation.md) if offline. Resume item 5.
